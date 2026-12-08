@@ -139,9 +139,6 @@ ensure_extension "uuid-ossp"
 ensure_extension "pgcrypto"
 ensure_extension "pg-gvm"
 
-psql_sock -d "${POSTGRES_DB}" -c "CREATE SCHEMA IF NOT EXISTS \"skiron\";"
-psql_sock -d "${POSTGRES_DB}" -c "CREATE SCHEMA IF NOT EXISTS \"agent-control\";"
-
 for user in skiron agent-control; do
   PASSWORD_FILE="/run/secrets/${user}-db-password"
   [ -f "${PASSWORD_FILE}" ] || continue
@@ -153,6 +150,15 @@ for user in skiron agent-control; do
 
   ESCAPED_PASSWORD="$(cat "${PASSWORD_FILE}" | sed "s/'/''/g")"
   psql_sock -d postgres -c "ALTER ROLE \"${user}\" PASSWORD '${ESCAPED_PASSWORD}';"
+  psql_sock -d postgres -c "ALTER ROLE \"${user}\" NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
+  psql_sock -d postgres -c "REVOKE dba FROM \"${user}\";"
+
+  DB_EXISTS="$(psql_sock -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${user}'" | tr -d '[:space:]')"
+  if [ -z "${DB_EXISTS}" ]; then
+    createdb --host="${POSTGRES_SOCKET_DIR}" -O "${user}" "${user}"
+  fi
+
+  psql_sock -d postgres -c "ALTER DATABASE \"${user}\" OWNER TO \"${user}\";"
 done
 
 pg_ctlcluster "${POSTGRES_VERSION}" "${POSTGRES_CLUSTER}" stop
