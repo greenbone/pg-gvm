@@ -138,6 +138,19 @@ ensure_extension "pg-gvm"
 psql_sock -d "${POSTGRES_DB}" -c "CREATE SCHEMA IF NOT EXISTS \"skiron\";"
 psql_sock -d "${POSTGRES_DB}" -c "CREATE SCHEMA IF NOT EXISTS \"agent-control\";"
 
+for user in skiron agent-control; do
+  PASSWORD_FILE="/run/secrets/${user}-db-password"
+  [ -f "${PASSWORD_FILE}" ] || continue
+
+  USER_EXISTS="$(psql_sock -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='${user}'" | tr -d '[:space:]')"
+  if [ -z "${USER_EXISTS}" ]; then
+    createuser --host="${POSTGRES_SOCKET_DIR}" -DRS "${user}"
+  fi
+
+  ESCAPED_PASSWORD="$(cat "${PASSWORD_FILE}" | sed "s/'/''/g")"
+  psql_sock -d postgres -c "ALTER ROLE \"${user}\" PASSWORD '${ESCAPED_PASSWORD}';"
+done
+
 pg_ctlcluster "${POSTGRES_VERSION}" "${POSTGRES_CLUSTER}" stop
 
 touch "${POSTGRES_DATA}/started"
