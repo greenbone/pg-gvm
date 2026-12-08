@@ -135,6 +135,9 @@ ensure_extension "uuid-ossp"
 ensure_extension "pgcrypto"
 ensure_extension "pg-gvm"
 
+psql_sock -d "${POSTGRES_DB}" -c "CREATE SCHEMA IF NOT EXISTS \"skiron\";"
+psql_sock -d "${POSTGRES_DB}" -c "CREATE SCHEMA IF NOT EXISTS \"agent-control\";"
+
 pg_ctlcluster "${POSTGRES_VERSION}" "${POSTGRES_CLUSTER}" stop
 
 touch "${POSTGRES_DATA}/started"
