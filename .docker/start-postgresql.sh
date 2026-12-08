@@ -105,6 +105,10 @@ if [ -z "${USER_EXISTS}" ]; then
   createuser --host="${POSTGRES_SOCKET_DIR}" -DRS "${POSTGRES_USER}"
 fi
 
+if [ -f /run/secrets/gvmd-db-password ]; then
+  POSTGRES_PASSWORD="$(cat /run/secrets/gvmd-db-password)"
+fi
+
 if [ -n "${POSTGRES_PASSWORD}" ]; then
   ESCAPED_PASSWORD="$(printf "%s" "${POSTGRES_PASSWORD}" | sed "s/'/''/g")"
   psql_sock -d postgres -c "ALTER ROLE \"${POSTGRES_USER}\" PASSWORD '${ESCAPED_PASSWORD}';"
