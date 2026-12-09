@@ -14,6 +14,15 @@ set -eu
 : "${POSTGRES_SOCKET_DIR:=/var/run/postgresql}"
 : "${POSTGRES_LISTEN_ADDRESSES:=*}"
 
+for user in skiron agent-control; do
+  [ -f "/run/secrets/${user}-db-password" ] || continue
+
+  if [ "${POSTGRES_USER}" = "${user}" ] || [ "${POSTGRES_DB}" = "${user}" ]; then
+    echo "ERROR: POSTGRES_USER and POSTGRES_DB must differ from '${user}' when /run/secrets/${user}-db-password exists" >&2
+    exit 1
+  fi
+done
+
 cleanup() {
   rm -f "${POSTGRES_DATA}/started"
   # in case of unclean shutdowns remove the lock file
