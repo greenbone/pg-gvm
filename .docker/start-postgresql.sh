@@ -105,6 +105,10 @@ if [ -z "${USER_EXISTS}" ]; then
   createuser --host="${POSTGRES_SOCKET_DIR}" -DRS "${POSTGRES_USER}"
 fi
 
+if [ -f /run/secrets/gvmd-db-password ]; then
+  POSTGRES_PASSWORD="$(cat /run/secrets/gvmd-db-password)"
+fi
+
 if [ -n "${POSTGRES_PASSWORD}" ]; then
   ESCAPED_PASSWORD="$(printf "%s" "${POSTGRES_PASSWORD}" | sed "s/'/''/g")"
   psql_sock -d postgres -c "ALTER ROLE \"${POSTGRES_USER}\" PASSWORD '${ESCAPED_PASSWORD}';"
@@ -134,6 +138,28 @@ ensure_extension() {
 ensure_extension "uuid-ossp"
 ensure_extension "pgcrypto"
 ensure_extension "pg-gvm"
+
+for user in skiron agent-control; do
+  PASSWORD_FILE="/run/secrets/${user}-db-password"
+  [ -f "${PASSWORD_FILE}" ] || continue
+
+  USER_EXISTS="$(psql_sock -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='${user}'" | tr -d '[:space:]')"
+  if [ -z "${USER_EXISTS}" ]; then
+    createuser --host="${POSTGRES_SOCKET_DIR}" -DRS "${user}"
+  fi
+
+  ESCAPED_PASSWORD="$(cat "${PASSWORD_FILE}" | sed "s/'/''/g")"
+  psql_sock -d postgres -c "ALTER ROLE \"${user}\" PASSWORD '${ESCAPED_PASSWORD}';"
+  psql_sock -d postgres -c "ALTER ROLE \"${user}\" NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;"
+  psql_sock -d postgres -c "REVOKE dba FROM \"${user}\";"
+
+  DB_EXISTS="$(psql_sock -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${user}'" | tr -d '[:space:]')"
+  if [ -z "${DB_EXISTS}" ]; then
+    createdb --host="${POSTGRES_SOCKET_DIR}" -O "${user}" "${user}"
+  fi
+
+  psql_sock -d postgres -c "ALTER DATABASE \"${user}\" OWNER TO \"${user}\";"
+done
 
 pg_ctlcluster "${POSTGRES_VERSION}" "${POSTGRES_CLUSTER}" stop
 
